@@ -24,6 +24,8 @@ const (
 	SpecialKeyDelete   = '\x12'
 	IgnoreKey          = '\000'
 	KeyTab             = '\t'
+
+	keyDeleteToStart = '\x15' // Ctrl+U
 )
 
 func soundBell(out io.Writer) error {

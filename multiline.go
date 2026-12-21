@@ -2,8 +2,6 @@ package survey
 
 import (
 	"strings"
-
-	"github.com/AlecAivazis/survey/v2/terminal"
 )
 
 type Multiline struct {
@@ -36,6 +34,10 @@ var MultilineQuestionTemplate = `
 {{- end}}`
 
 func (i *Multiline) Prompt(config *PromptConfig) (interface{}, error) {
+	if i.plain() {
+		return i.promptPlain(config)
+	}
+
 	// render the template
 	err := i.Render(
 		MultilineQuestionTemplate,
@@ -55,8 +57,6 @@ func (i *Multiline) Prompt(config *PromptConfig) (interface{}, error) {
 		_ = rr.RestoreTermMode()
 	}()
 
-	cursor := i.NewCursor()
-
 	multiline := make([]string, 0)
 
 	emptyOnce := false
@@ -70,13 +70,6 @@ func (i *Multiline) Prompt(config *PromptConfig) (interface{}, error) {
 
 		if string(line) == "" {
 			if emptyOnce {
-				numLines := len(multiline) + 2
-				cursor.PreviousLine(numLines)
-				for j := 0; j < numLines; j++ {
-					terminal.EraseLine(i.Stdio().Out, terminal.ERASE_LINE_ALL)
-					cursor.NextLine(1)
-				}
-				cursor.PreviousLine(numLines)
 				break
 			}
 			emptyOnce = true
@@ -85,6 +78,10 @@ func (i *Multiline) Prompt(config *PromptConfig) (interface{}, error) {
 		}
 		multiline = append(multiline, string(line))
 	}
+
+	// Every enter key moved the cursor one line down. Count these lines, so that they are erased
+	// together with the question.
+	i.AppendRenderedText(strings.Repeat("\n", len(multiline)+1))
 
 	val := strings.Join(multiline, "\n")
 	val = strings.TrimSpace(val)
@@ -95,11 +92,13 @@ func (i *Multiline) Prompt(config *PromptConfig) (interface{}, error) {
 		return i.Default, err
 	}
 
-	i.AppendRenderedText(val)
 	return val, err
 }
 
 func (i *Multiline) Cleanup(config *PromptConfig, val interface{}) error {
+	if i.plain() {
+		return nil // the answer is already on the screen
+	}
 	return i.Render(
 		MultilineQuestionTemplate,
 		MultilineTemplateData{

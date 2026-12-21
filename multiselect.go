@@ -93,8 +93,9 @@ func (m *MultiSelect) OnChange(key rune, config *PromptConfig) {
 	oldFilter := m.filter
 
 	if key == terminal.KeyArrowUp || (m.VimMode && key == 'k') {
-		// if we are at the top of the list
-		if m.selectedIndex == 0 {
+		if len(options) == 0 {
+			// the filter hides everything, so there is nowhere to go
+		} else if m.selectedIndex == 0 {
 			// go to the bottom
 			m.selectedIndex = len(options) - 1
 		} else {
@@ -102,8 +103,9 @@ func (m *MultiSelect) OnChange(key rune, config *PromptConfig) {
 			m.selectedIndex--
 		}
 	} else if key == terminal.KeyTab || key == terminal.KeyArrowDown || (m.VimMode && key == 'j') {
-		// if we are at the bottom of the list
-		if m.selectedIndex == len(options)-1 {
+		if len(options) == 0 {
+			// the filter hides everything, so there is nowhere to go
+		} else if m.selectedIndex == len(options)-1 {
 			// start at the top
 			m.selectedIndex = 0
 		} else {
@@ -262,6 +264,10 @@ func (m *MultiSelect) Prompt(config *PromptConfig) (interface{}, error) {
 		return "", errors.New("please provide options to select from")
 	}
 
+	if m.plain() {
+		return m.promptPlain(config)
+	}
+
 	// figure out the page size
 	pageSize := m.PageSize
 	// if we dont have a specific one
@@ -332,6 +338,9 @@ func (m *MultiSelect) Prompt(config *PromptConfig) (interface{}, error) {
 
 // Cleanup removes the options section, and renders the ask like a normal question.
 func (m *MultiSelect) Cleanup(config *PromptConfig, val interface{}) error {
+	if m.plain() {
+		return nil // the answer is already on the screen
+	}
 	// the answer to show
 	answer := ""
 	for _, ans := range val.([]core.OptionAnswer) {

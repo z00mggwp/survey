@@ -57,9 +57,23 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 	}
 
 	// we get the terminal width and height (if resized after this point the property might become invalid)
-	terminalSize, _ := cursor.Size(rr.Buffer())
+	terminalSize, err := cursor.Size(rr.Buffer())
+	if err != nil {
+		return d, err
+	}
 	// we set the current location of the cursor once
-	cursorCurrent, _ := cursor.Location(rr.Buffer())
+	cursorCurrent, err := cursor.Location(rr.Buffer())
+	if err != nil {
+		return d, err
+	}
+
+	// how many columns a character of the line takes on the screen
+	cellsOf := func(r rune) int {
+		if mask != 0 {
+			return runeWidth(mask)
+		}
+		return runeWidth(r)
+	}
 
 	increment := func() {
 		if cursorCurrent.CursorIsAtLineEnd(terminalSize) {
@@ -76,6 +90,70 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 		} else {
 			cursorCurrent.X--
 		}
+	}
+
+	// deleteBack removes the character before the cursor
+	deleteBack := func() error {
+		// if we are at the end of the word
+		if index == len(line) {
+			// just remove the last letter from the internal representation
+			// also count the number of cells the rune before the cursor occupied
+			cells := cellsOf(line[len(line)-1])
+			line = line[:len(line)-1]
+			// go back one
+			if cursorCurrent.CursorIsAtLineBegin() {
+				cursor.PreviousLine(1)
+				cursor.Forward(int(terminalSize.X))
+			} else {
+				cursor.Back(cells)
+			}
+
+			// clear the rest of the line
+			EraseLine(rr.stdio.Out, ERASE_LINE_END)
+		} else {
+			// we need to remove a character from the middle of the word
+
+			cells := cellsOf(line[index-1])
+
+			// remove the current index from the list
+			line = append(line[:index-1], line[index:]...)
+
+			// save the current position of the cursor, as we have to move the cursor one back to erase the current symbol
+			// and then move the cursor for each symbol in line[index-1:] to print it out, afterwards we want to restore
+			// the cursor to its previous location.
+			cursor.Save()
+
+			// clear the rest of the line
+			cursor.Back(cells)
+
+			// print what comes after
+			for _, char := range line[index-1:] {
+				//Erase symbols which are left over from older print
+				EraseLine(rr.stdio.Out, ERASE_LINE_END)
+				// print characters to the new line appropriately
+				if err := rr.printChar(char, mask); err != nil {
+					return err
+				}
+			}
+			// erase what's left over from last print
+			if cursorCurrent.Y < terminalSize.Y {
+				cursor.NextLine(1)
+				EraseLine(rr.stdio.Out, ERASE_LINE_END)
+			}
+			// restore cursor
+			cursor.Restore()
+			if cursorCurrent.CursorIsAtLineBegin() {
+				cursor.PreviousLine(1)
+				cursor.Forward(int(terminalSize.X))
+			} else {
+				cursor.Back(cells)
+			}
+		}
+
+		// decrement the index
+		index--
+		decrement()
+		return nil
 	}
 
 	if len(d) > 0 {
@@ -132,71 +210,30 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 		}
 
 		// allow for backspace/delete editing of inputs
-		if r == KeyBackspace || r == KeyDelete {
-			// and we're not at the beginning of the line
-			if index > 0 && len(line) > 0 {
-				// if we are at the end of the word
-				if index == len(line) {
-					// just remove the last letter from the internal representation
-					// also count the number of cells the rune before the cursor occupied
-					cells := runeWidth(line[len(line)-1])
-					line = line[:len(line)-1]
-					// go back one
-					if cursorCurrent.X == 1 {
-						cursor.PreviousLine(1)
-						cursor.Forward(int(terminalSize.X))
-					} else {
-						cursor.Back(cells)
-					}
-
-					// clear the rest of the line
-					EraseLine(rr.stdio.Out, ERASE_LINE_END)
-				} else {
-					// we need to remove a character from the middle of the word
-
-					cells := runeWidth(line[index-1])
-
-					// remove the current index from the list
-					line = append(line[:index-1], line[index:]...)
-
-					// save the current position of the cursor, as we have to move the cursor one back to erase the current symbol
-					// and then move the cursor for each symbol in line[index-1:] to print it out, afterwards we want to restore
-					// the cursor to its previous location.
-					cursor.Save()
-
-					// clear the rest of the line
-					cursor.Back(cells)
-
-					// print what comes after
-					for _, char := range line[index-1:] {
-						//Erase symbols which are left over from older print
-						EraseLine(rr.stdio.Out, ERASE_LINE_END)
-						// print characters to the new line appropriately
-						if err := rr.printChar(char, mask); err != nil {
-							return line, err
-						}
-					}
-					// erase what's left over from last print
-					if cursorCurrent.Y < terminalSize.Y {
-						cursor.NextLine(1)
-						EraseLine(rr.stdio.Out, ERASE_LINE_END)
-					}
-					// restore cursor
-					cursor.Restore()
-					if cursorCurrent.CursorIsAtLineBegin() {
-						cursor.PreviousLine(1)
-						cursor.Forward(int(terminalSize.X))
-					} else {
-						cursor.Back(cells)
-					}
-				}
-
-				// decrement the index
-				index--
-				decrement()
-			} else {
-				// otherwise the user pressed backspace while at the beginning of the line
+		if r == KeyBackspace || r == KeyDelete || r == KeyDeleteWord || r == KeyDeleteLine || r == keyDeleteToStart {
+			if index == 0 {
+				// the user pressed backspace while at the beginning of the line
 				_ = soundBell(rr.stdio.Out)
+				continue
+			}
+
+			// where to stop
+			start := index - 1
+			switch r {
+			case KeyDeleteWord:
+				for start > 0 && unicode.IsSpace(line[start]) {
+					start--
+				}
+				for start > 0 && !unicode.IsSpace(line[start-1]) {
+					start--
+				}
+			case KeyDeleteLine, keyDeleteToStart:
+				start = 0
+			}
+			for index > start {
+				if err := deleteBack(); err != nil {
+					return line, err
+				}
 			}
 
 			// we're done processing this key
@@ -212,7 +249,7 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 					cursor.PreviousLine(1)
 					cursor.Forward(int(terminalSize.X))
 				} else {
-					cursor.Back(runeWidth(line[index-1]))
+					cursor.Back(cellsOf(line[index-1]))
 				}
 				//decrement the index
 				index--
@@ -236,7 +273,7 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 				if cursorCurrent.CursorIsAtLineEnd(terminalSize) {
 					cursor.NextLine(1)
 				} else {
-					cursor.Forward(runeWidth(line[index]))
+					cursor.Forward(cellsOf(line[index]))
 				}
 				index++
 				increment()
@@ -259,8 +296,8 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 					cursorCurrent.Y--
 					cursorCurrent.X = terminalSize.X
 				} else {
-					cursor.Back(runeWidth(line[index-1]))
-					cursorCurrent.X -= Short(runeWidth(line[index-1]))
+					cursor.Back(cellsOf(line[index-1]))
+					cursorCurrent.X -= Short(cellsOf(line[index-1]))
 				}
 				index--
 			}
@@ -273,8 +310,8 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 					cursorCurrent.Y++
 					cursorCurrent.X = COORDINATE_SYSTEM_BEGIN
 				} else {
-					cursor.Forward(runeWidth(line[index]))
-					cursorCurrent.X += Short(runeWidth(line[index]))
+					cursor.Forward(cellsOf(line[index]))
+					cursorCurrent.X += Short(cellsOf(line[index]))
 				}
 				index++
 			}
@@ -363,11 +400,13 @@ func (rr *RuneReader) ReadLineWithDefault(mask rune, d []rune, onRunes ...OnRune
 				cursor.Restore()
 			}
 			// check if cursor needs to move to next line
-			cursorCurrent, _ = cursor.Location(rr.Buffer())
+			if cursorCurrent, err = cursor.Location(rr.Buffer()); err != nil {
+				return line, err
+			}
 			if cursorCurrent.CursorIsAtLineEnd(terminalSize) {
 				cursor.NextLine(1)
 			} else {
-				cursor.Forward(runeWidth(r))
+				cursor.Forward(cellsOf(r))
 			}
 			// increment the index
 			index++

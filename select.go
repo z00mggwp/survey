@@ -238,6 +238,9 @@ func (s *Select) Prompt(config *PromptConfig) (interface{}, error) {
 				return "", fmt.Errorf("default value %q not found in options", defaultValue)
 			}
 		case int:
+			if defaultValue < 0 {
+				return "", fmt.Errorf("default index %d is negative", defaultValue)
+			}
 			if defaultValue >= len(s.Options) {
 				return "", fmt.Errorf("default index %d exceeds the number of options", defaultValue)
 			}
@@ -245,6 +248,10 @@ func (s *Select) Prompt(config *PromptConfig) (interface{}, error) {
 		default:
 			return "", errors.New("default value of select must be an int or string")
 		}
+	}
+
+	if s.plain() {
+		return s.promptPlain(config)
 	}
 
 	// figure out the page size
@@ -295,6 +302,9 @@ func (s *Select) Prompt(config *PromptConfig) (interface{}, error) {
 			return "", terminal.InterruptErr
 		}
 		if r == terminal.KeyEndTransmission {
+			if len(s.filterOptions(config)) == 0 {
+				continue // nothing to choose, as with the enter key
+			}
 			break
 		}
 		if s.OnChange(r, config) {
@@ -314,6 +324,9 @@ func (s *Select) Prompt(config *PromptConfig) (interface{}, error) {
 }
 
 func (s *Select) Cleanup(config *PromptConfig, val interface{}) error {
+	if s.plain() {
+		return nil // the answer is already on the screen
+	}
 	cursor := s.NewCursor()
 	cursor.Restore()
 	return s.Render(

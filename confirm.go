@@ -121,6 +121,10 @@ by a carriage return.
 	survey.AskOne(prompt, &likesPie)
 */
 func (c *Confirm) Prompt(config *PromptConfig) (interface{}, error) {
+	if c.plain() {
+		return c.promptPlain(config)
+	}
+
 	// render the question template
 	err := c.Render(
 		ConfirmQuestionTemplate,
@@ -139,6 +143,9 @@ func (c *Confirm) Prompt(config *PromptConfig) (interface{}, error) {
 
 // Cleanup overwrite the line with the finalized formatted version
 func (c *Confirm) Cleanup(config *PromptConfig, val interface{}) error {
+	if c.plain() {
+		return nil // the answer is already on the screen
+	}
 	// if the value was previously true
 	ans := yesNo(val.(bool))
 

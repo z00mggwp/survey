@@ -17,10 +17,13 @@ and accepts the input with the enter key. Response type is a string.
 */
 type Input struct {
 	Renderer
-	Message       string
-	Default       string
-	Help          string
-	Suggest       func(toComplete string) []string
+	Message string
+	Default string
+	Help    string
+	Suggest func(toComplete string) []string
+	// EditDefault puts Default in the input, where the user can change it.
+	// Clearing it answers with an empty string.
+	EditDefault   bool
 	answer        string
 	typedAnswer   string
 	options       []core.OptionAnswer
@@ -59,7 +62,7 @@ var InputQuestionTemplate = `
     {{- if and .Help (not .ShowHelp)}}{{ print .Config.HelpInput }} for help {{- if and .Suggest}}, {{end}}{{end -}}
     {{- if and .Suggest }}{{color "cyan"}}{{ print .Config.SuggestInput }} for suggestions{{end -}}
   ]{{color "reset"}} {{end}}
-  {{- if .Default}}{{color "white"}}({{.Default}}) {{color "reset"}}{{end}}
+  {{- if and .Default (not .EditDefault)}}{{color "white"}}({{.Default}}) {{color "reset"}}{{end}}
 {{- end}}`
 
 func (i *Input) onRune(config *PromptConfig) terminal.OnRuneFn {
@@ -137,6 +140,10 @@ func (i *Input) onRune(config *PromptConfig) terminal.OnRuneFn {
 var errReadLineAgain = errors.New("read line again")
 
 func (i *Input) Prompt(config *PromptConfig) (interface{}, error) {
+	if i.plain() {
+		return i.promptPlain(config)
+	}
+
 	// render the template
 	err := i.Render(
 		InputQuestionTemplate,
@@ -163,6 +170,9 @@ func (i *Input) Prompt(config *PromptConfig) (interface{}, error) {
 	}
 
 	var line []rune
+	if i.EditDefault {
+		line = []rune(i.Default)
+	}
 
 	for {
 		if i.options != nil {
@@ -193,20 +203,20 @@ func (i *Input) Prompt(config *PromptConfig) (interface{}, error) {
 	}
 
 	// if the line is empty
-	if len(i.answer) == 0 {
+	if len(i.answer) == 0 && !i.EditDefault {
 		// use the default value
 		return i.Default, err
 	}
 
-	lineStr := i.answer
-
-	i.AppendRenderedText(lineStr)
-
-	// we're done
-	return lineStr, err
+	// The cursor is back where the answer began, so the length of the answer does not matter
+	// for what has to be erased.
+	return i.answer, err
 }
 
 func (i *Input) Cleanup(config *PromptConfig, val interface{}) error {
+	if i.plain() {
+		return nil // the answer is already on the screen
+	}
 	return i.Render(
 		InputQuestionTemplate,
 		InputTemplateData{

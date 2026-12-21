@@ -86,7 +86,12 @@ func (e *Editor) Prompt(config *PromptConfig) (interface{}, error) {
 	return e.prompt(initialValue, config)
 }
 
-func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{}, error) {
+// wait waits for the enter key that starts the editor
+func (e *Editor) wait(config *PromptConfig) error {
+	if e.plain() {
+		return e.waitPlain(config)
+	}
+
 	// render the template
 	err := e.Render(
 		EditorQuestionTemplate,
@@ -96,7 +101,7 @@ func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{},
 		},
 	)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	// start reading runes from the standard in
@@ -113,13 +118,13 @@ func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{},
 	for {
 		r, _, err := rr.ReadRune()
 		if err != nil {
-			return "", err
+			return err
 		}
 		if r == '\r' || r == '\n' {
 			break
 		}
 		if r == terminal.KeyInterrupt {
-			return "", terminal.InterruptErr
+			return terminal.InterruptErr
 		}
 		if r == terminal.KeyEndTransmission {
 			break
@@ -134,10 +139,33 @@ func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{},
 				},
 			)
 			if err != nil {
-				return "", err
+				return err
 			}
 		}
 		continue
+	}
+	return nil
+}
+
+// findEditor returns the command of the editor for this prompt
+func (e *Editor) findEditor() string {
+	if e.Editor != "" {
+		return e.Editor
+	}
+	if editor == "vim" {
+		// small systems often have only one of these
+		for _, name := range []string{"vim", "vi", "nano"} {
+			if _, err := exec.LookPath(name); err == nil {
+				return name
+			}
+		}
+	}
+	return editor
+}
+
+func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{}, error) {
+	if err := e.wait(config); err != nil {
+		return "", err
 	}
 
 	// prepare the temp file
@@ -173,14 +201,9 @@ func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{},
 		return "", err
 	}
 
-	// check is input editor exist
-	if e.Editor != "" {
-		editor = e.Editor
-	}
-
 	stdio := e.Stdio()
 
-	args, err := shellquote.Split(editor)
+	args, err := shellquote.Split(e.findEditor())
 	if err != nil {
 		return "", err
 	}
@@ -191,7 +214,6 @@ func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{},
 	cmd.Stdin = stdio.In
 	cmd.Stdout = stdio.Out
 	cmd.Stderr = stdio.Err
-	cursor.Show()
 	if err := cmd.Run(); err != nil {
 		return "", err
 	}
@@ -214,6 +236,9 @@ func (e *Editor) prompt(initialValue string, config *PromptConfig) (interface{},
 }
 
 func (e *Editor) Cleanup(config *PromptConfig, val interface{}) error {
+	if e.plain() {
+		return nil // the answer is already on the screen
+	}
 	return e.Render(
 		EditorQuestionTemplate,
 		EditorTemplateData{

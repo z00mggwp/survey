@@ -4,15 +4,26 @@
 
 A library for building interactive and accessible prompts on terminals supporting ANSI escape sequences.
 
-⚠️ This project is no longer maintained. For an alternative, please check out: https://github.com/charmbracelet/bubbletea ⚠️
+This is a maintained fork of [AlecAivazis/survey](https://github.com/AlecAivazis/survey), which was archived in 2024. The API is the same. What is better here:
 
-Hey everyone! I finally came to terms with the fact that I can no longer dedicate enough time to keep this library alive. 
-This project outgrew my wildest expectations and was such a great experience. If someone else wants to take over maintainence,
-please reach out
+* **Works in Git Bash, in pipes and in CI.** `printf 'Bob\n2\n' | your-program` answers the questions, and Git Bash on Windows shows numbered options, where the original fails.
+* **Windows consoles** no longer show questions twice.
+* **Long answers** no longer erase the lines above them.
+* Ctrl+W, Ctrl+U, Ctrl with arrows and function keys work, and several crashes are gone.
 
+The [changelog](CHANGELOG.md) has the whole list. The tests look at the resulting screen, in a virtual terminal on Linux and macOS and in a real console on Windows.
 
-<img width="550" src="https://thumbs.gfycat.com/VillainousGraciousKouprey-size_restricted.gif"/>
+## Install
 
+The import path stays the same, so no source file changes. Add the fork to `go.mod`:
+
+```
+go get github.com/AlecAivazis/survey/v2
+go mod edit -replace github.com/AlecAivazis/survey/v2=github.com/z00mggwp/survey/v2@v2.4.0
+go mod tidy
+```
+
+Go uses `replace` only in the program that is built. If you write a library, the programs that use it need the line too.
 
 ```go
 package main
@@ -116,6 +127,18 @@ prompt := &survey.Input{
     Message: "ping",
 }
 survey.AskOne(prompt, &name)
+```
+
+#### Editable default
+
+With `EditDefault` the default is already typed, and the user can change it:
+
+```golang
+prompt := &survey.Input{
+    Message:     "Branch name:",
+    Default:     "fix/login",
+    EditDefault: true,
+}
 ```
 
 #### Suggestion Options
@@ -495,9 +518,20 @@ For some examples, you can see any of the tests in this repo.
 
 ### What kinds of IO are supported by `survey`?
 
-survey aims to support most terminal emulators; it expects support for ANSI escape sequences.
-This means that reading from piped stdin or writing to piped stdout is **not supported**,
-and likely to break your application in these situations. See [#337](https://github.com/AlecAivazis/survey/pull/337#issue-581351617)
+Terminals with ANSI escape sequences and Windows consoles get the interactive prompts.
+
+When the input or output is something else (a pipe, a file, Git Bash without winpty) or `TERM` is `dumb`, survey reads whole lines instead:
+
+| Prompt | Answer |
+| --- | --- |
+| `Input`, `Password` | one line |
+| `Confirm` | `y`, `yes`, `n`, `no`, or an empty line for the default |
+| `Select` | the number (from 1) or the text of an option |
+| `MultiSelect` | numbers or texts separated by commas, `0` for none |
+| `Multiline` | lines, until two empty lines or the end of the input |
+| `Editor` | an empty line, then the editor starts |
+
+An option whose text is exactly the answer wins over the option with that number. When the input ends too early, `Ask` returns `io.EOF`. `Password` returns `survey.ErrPasswordVisible` in Git Bash without winpty, because the password would be visible there.
 
 ### Why isn't Ctrl-C working?
 

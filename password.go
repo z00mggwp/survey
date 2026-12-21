@@ -2,7 +2,6 @@ package survey
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/AlecAivazis/survey/v2/core"
 	"github.com/AlecAivazis/survey/v2/terminal"
@@ -36,6 +35,10 @@ var PasswordQuestionTemplate = `
 {{- if and .Help (not .ShowHelp)}}{{color "cyan"}}[{{ .Config.HelpInput }} for help]{{color "reset"}} {{end}}`
 
 func (p *Password) Prompt(config *PromptConfig) (interface{}, error) {
+	if p.plain() {
+		return p.promptPlain(config)
+	}
+
 	// render the question template
 	userOut, _, err := core.RunTemplate(
 		PasswordQuestionTemplate,
@@ -95,9 +98,7 @@ func (p *Password) Prompt(config *PromptConfig) (interface{}, error) {
 		break
 	}
 
-	lineStr := string(line)
-	p.AppendRenderedText(strings.Repeat(string(config.HideCharacter), len(lineStr)))
-	return lineStr, err
+	return string(line), err
 }
 
 // Cleanup hides the string with a fixed number of characters.

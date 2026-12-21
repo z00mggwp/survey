@@ -42,6 +42,10 @@ func (r *Renderer) NewCursor() *terminal.Cursor {
 }
 
 func (r *Renderer) Error(config *PromptConfig, invalid error) error {
+	if r.plain() {
+		return r.printPlain(ErrorTemplate, &ErrorTemplateData{Error: invalid, Icon: config.Icons.Error})
+	}
+
 	// cleanup the currently rendered errors
 	r.resetPrompt(r.countLines(r.renderedErrors))
 	r.renderedErrors.Reset()

@@ -18,9 +18,11 @@ func EraseLine(out FileWriter, mode EraseLineMode) error {
 	cursor := csbi.cursorPosition
 	switch mode {
 	case ERASE_LINE_END:
-		x = csbi.size.X
+		// only to the end of this line, not into the next one
+		x = csbi.size.X - cursor.X
 	case ERASE_LINE_START:
-		x = 0
+		x = cursor.X + 1
+		cursor.X = 0
 	case ERASE_LINE_ALL:
 		cursor.X = 0
 		x = csbi.size.X

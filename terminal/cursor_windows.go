@@ -17,11 +17,11 @@ type Cursor struct {
 }
 
 func (c *Cursor) Up(n int) error {
-	return c.cursorMove(0, n)
+	return c.cursorMove(0, -1*n)
 }
 
 func (c *Cursor) Down(n int) error {
-	return c.cursorMove(0, -1*n)
+	return c.cursorMove(0, n)
 }
 
 func (c *Cursor) Forward(n int) error {
@@ -74,22 +74,26 @@ func (c *Cursor) cursorMove(x int, y int) error {
 }
 
 func (c *Cursor) NextLine(n int) error {
-	if err := c.Up(n); err != nil {
-		return err
-	}
-	return c.HorizontalAbsolute(0)
-}
-
-func (c *Cursor) PreviousLine(n int) error {
 	if err := c.Down(n); err != nil {
 		return err
 	}
 	return c.HorizontalAbsolute(0)
 }
 
-// for comparability purposes between windows
-// in windows we don't have to print out a new line
+func (c *Cursor) PreviousLine(n int) error {
+	if err := c.Up(n); err != nil {
+		return err
+	}
+	return c.HorizontalAbsolute(0)
+}
+
+// MoveNextLine moves to the next line. On the last line of the console there is none, so one is
+// added; without it the cursor would stay and the next text would be written over this line.
 func (c *Cursor) MoveNextLine(cur *Coord, terminalSize *Coord) error {
+	if cur.Y >= terminalSize.Y {
+		_, err := c.Out.Write([]byte("\r\n"))
+		return err
+	}
 	return c.NextLine(1)
 }
 
