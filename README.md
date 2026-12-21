@@ -119,8 +119,6 @@ survey.Ask(questions, &answers, survey.WithValidator(survey.Required))
 
 ### Input
 
-<img src="https://thumbs.gfycat.com/LankyBlindAmericanpainthorse-size_restricted.gif" width="400px"/>
-
 ```golang
 name := ""
 prompt := &survey.Input{
@@ -160,8 +158,6 @@ survey.AskOne(prompt, &file)
 
 ### Multiline
 
-<img src="https://thumbs.gfycat.com/ImperfectShimmeringBeagle-size_restricted.gif" width="400px"/>
-
 ```golang
 text := ""
 prompt := &survey.Multiline{
@@ -171,8 +167,6 @@ survey.AskOne(prompt, &text)
 ```
 
 ### Password
-
-<img src="https://thumbs.gfycat.com/CompassionateSevereHypacrosaurus-size_restricted.gif" width="400px" />
 
 ```golang
 password := ""
@@ -184,8 +178,6 @@ survey.AskOne(prompt, &password)
 
 ### Confirm
 
-<img src="https://thumbs.gfycat.com/UnkemptCarefulGermanpinscher-size_restricted.gif" width="400px"/>
-
 ```golang
 name := false
 prompt := &survey.Confirm{
@@ -195,8 +187,6 @@ survey.AskOne(prompt, &name)
 ```
 
 ### Select
-
-<img src="https://thumbs.gfycat.com/GrimFilthyAmazonparrot-size_restricted.gif" width="450px"/>
 
 ```golang
 color := ""
@@ -378,8 +368,6 @@ validators include:
 ## Help Text
 
 All of the prompts have a `Help` field which can be defined to provide more information to your users:
-
-<img src="https://thumbs.gfycat.com/CloudyRemorsefulFossa-size_restricted.gif" width="400px" style="margin-top: 8px"/>
 
 ```golang
 &survey.Input{
