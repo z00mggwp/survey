@@ -1,3 +1,5 @@
+> **Note:** This fork is no longer actively maintained. The code and releases stay available.
+
 # Survey
 
 [![GoDoc](http://img.shields.io/badge/godoc-reference-5272B4.svg)](https://pkg.go.dev/github.com/AlecAivazis/survey/v2)
